@@ -4,18 +4,22 @@ import { carregarProfessores } from './pages/professores.js';
 import { initTheme } from './components/theme.js';
 import { toast } from './components/toast.js';
 import { request } from './api/http.js';
-import { abrirPortal } from './pages/portal.js';
+import { abrirPortal } from './pages/portal.js?v=4';
+import { carregarConfiguracoes } from './pages/configuracoes.js?v=4';
 initTheme();
 function activate(name) {
-    for (const key of ['alunos', 'empresas', 'professores']) {
+    for (const key of ['alunos', 'empresas', 'professores', 'configuracoes']) {
         const active = key === name;
         document.querySelector(`#panel-${key}`).hidden = !active;
         document.querySelector(`#tab-${key}`).classList.toggle('active', active);
         document.querySelector(`#tab-${key}`).setAttribute('aria-selected', String(active));
     }
-    document.querySelector('#active-module').textContent = name === 'alunos' ? 'Alunos' : name === 'empresas' ? 'Empresas parceiras' : 'Professores';
+    document.querySelector('#active-module').textContent = name === 'alunos' ? 'Alunos' : name === 'empresas' ? 'Empresas parceiras' : name === 'professores' ? 'Professores' : 'Configurações';
 }
-for (const name of ['alunos', 'empresas', 'professores']) document.querySelector(`#tab-${name}`).addEventListener('click', () => activate(name));
+for (const name of ['alunos', 'empresas', 'professores', 'configuracoes']) document.querySelector(`#tab-${name}`).addEventListener('click', () => {
+    activate(name);
+    if (name === 'configuracoes') carregarConfiguracoes().catch(e => toast(e.message, 'error'));
+});
 async function show(user) {
     document.querySelector('#login-view').hidden = !!user;
     document.querySelector('#admin-view').hidden = user?.role !== 'ADMIN';

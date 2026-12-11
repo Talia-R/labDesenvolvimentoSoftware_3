@@ -1,3 +1,4 @@
+import { badgeResgate, botaoCancelar, podeCancelar } from './configuracoes.js?v=4';
 import { confirmAction } from '../components/confirm.js';
 import { request } from '../api/http.js';
 import { toast } from '../components/toast.js';
@@ -6,6 +7,10 @@ const $ = id => document.getElementById(id);
 function cell(row, value) { const td = row.insertCell(); td.textContent = String(value ?? ''); return td; }
 function empty(tbody, colspan, message) { if (tbody.rows.length) return; const tr = tbody.insertRow(); const td = tr.insertCell(); td.colSpan = colspan; td.textContent = message; }
 function formatDate(date) { return date ? new Date(date).toLocaleString('pt-BR') : '—'; }
+function formatarDia(date) {
+    if (!date) return '—';
+    return new Date(date).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
 async function refresh() {
     const data = await request('/merito/painel');
     if (currentRole !== 'EMPRESA') $('role-saldo').textContent = `${Number(data.saldo ?? 0).toLocaleString('pt-BR')} moedas`;
@@ -42,7 +47,7 @@ function renderCatalogo() {
         const card = cardVantagem(v);
         const btn = document.createElement('button'); btn.className = 'primary'; btn.textContent = 'Resgatar';
         btn.disabled = v.quantidade_disponivel === 0; if (btn.disabled) btn.textContent = 'Esgotada';
-        btn.onclick = async () => { if (!await confirmAction(`Deseja resgatar ${v.titulo} por ${v.custo} moedas?`, 'Confirmar resgate', 'Resgatar')) return; btn.disabled = true; try { const result = await request(`/merito/resgates/${v.id}`, { method: 'POST' }); toast(`Cupom: ${result.codigo}`); await refresh(); } catch (e) { toast(e.message, 'error'); } finally { btn.disabled = false; } };
+        btn.onclick = async () => { if (!await confirmAction(`Deseja resgatar ${v.titulo} por ${v.custo} moedas?`, 'Confirmar resgate', 'Resgatar')) return; btn.disabled = true; try { await request(`/merito/resgates/${v.id}`, { method: 'POST' }); toast('Resgate solicitado. O cupom será enviado por e-mail.'); await refresh(); } catch (e) { toast(e.message, 'error'); } finally { btn.disabled = false; } };
         card.append(btn); host.append(card);
     }
     if (!filtradas.length) host.textContent = catalogoItens.length ? 'Nenhuma vantagem corresponde aos filtros.' : 'Nenhuma vantagem disponível.';
@@ -86,8 +91,32 @@ async function loadMinhasVantagens() {
 }
 async function loadResgates() {
     const list = await request('/merito/resgates'), tb = $('resgates-lista'); tb.replaceChildren();
-    for (const r of list) { const tr = tb.insertRow(); cell(tr, r.titulo + (r.aluno ? ` · ${r.aluno}` : '')); cell(tr, r.codigo); cell(tr, r.custo); cell(tr, r.utilizado_em ? 'Utilizado' : 'Pendente'); }
-    empty(tb, 4, 'Nenhum resgate registrado.');
+    for (const r of list) {
+        const tr = tb.insertRow();
+        cell(tr, formatarDia(r.criado_em));
+        const vantagem = cell(tr, r.titulo);
+        if (r.aluno) {
+            vantagem.append(document.createElement('br'), r.aluno);
+        }
+        cell(tr, r.estado === 'SOLICITADO' ? '—' : r.codigo ?? '—').className = 'resgate-codigo';
+        cell(tr, r.custo);
+        cell(tr, formatarDia(r.vence_em));
+        const status = tr.insertCell();
+        status.append(badgeResgate(r.estado));
+        const acoes = tr.insertCell();
+        if (currentRole === 'ALUNO' && podeCancelar(r)) {
+            acoes.append(botaoCancelar(r, refresh, 'action danger'));
+        } else {
+            acoes.textContent = '—';
+        }
+        if (r.falha_envio && r.estado === 'SOLICITADO') {
+            const aviso = document.createElement('small');
+            aviso.className = 'resgate-aviso';
+            aviso.textContent = 'Falha no envio';
+            acoes.append(aviso);
+        }
+    }
+    empty(tb, 7, 'Nenhum resgate registrado.');
 }
 export async function abrirPortal(user) {
     currentRole = user.role; window.__meritoUserId = user.id;
@@ -107,6 +136,9 @@ export async function abrirPortal(user) {
     }
     await refresh();
 }
+window.setInterval(() => {
+    if (currentRole === 'ALUNO' || currentRole === 'EMPRESA') loadResgates().catch(() => {});
+}, 15000);
 $('transfer-form').addEventListener('submit', async e => {
     e.preventDefault(); try {
         await request('/merito/transferencias', { method: 'POST', body: JSON.stringify({ alunoId: Number($('transfer-aluno').value), quantidade: Number($('transfer-quantidade').value), motivo: $('transfer-motivo').value }) });

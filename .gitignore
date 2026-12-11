@@ -1,1 +1,19 @@
 codigo/target/classes/application.properties
+
+# Maven
+target/
+**/target/
+
+# Variáveis de ambiente
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Sistema operacional
+.DS_Store
+Thumbs.db

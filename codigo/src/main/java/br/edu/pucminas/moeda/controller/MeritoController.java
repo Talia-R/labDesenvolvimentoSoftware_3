@@ -1,6 +1,7 @@
 package br.edu.pucminas.moeda.controller;
 
 import br.edu.pucminas.moeda.service.MeritoService;
+import br.edu.pucminas.moeda.service.CicloResgateService;
 import jakarta.servlet.http.HttpSession;
 import java.util.*;
 import org.springframework.http.HttpStatus;
@@ -12,7 +13,10 @@ import org.springframework.web.server.ResponseStatusException;
 public class MeritoController {
     private final MeritoService service;
 
-    public MeritoController(MeritoService service) {
+    private final CicloResgateService ciclo;
+
+    public MeritoController(MeritoService service, CicloResgateService ciclo) {
+        this.ciclo = ciclo;
         this.service = service;
     }
 
@@ -69,8 +73,8 @@ public class MeritoController {
     }
 
     @PostMapping("/resgates/{vantagemId}")
-    public Map<String, String> resgatar(@PathVariable long vantagemId, HttpSession s) {
-        return Map.of("codigo", service.resgatar(id(s, "ALUNO"), vantagemId));
+    public Map<String, Object> resgatar(@PathVariable long vantagemId, HttpSession s) {
+        return Map.of("id", service.resgatar(id(s, "ALUNO"), vantagemId), "estado", "SOLICITADO");
     }
 
     @GetMapping("/resgates")
@@ -78,11 +82,18 @@ public class MeritoController {
         String role = (String) s.getAttribute("role");
         long user = (Long) s.getAttribute("userId");
         return role.equals("EMPRESA") ? service.resgatesEmpresa(user)
-                : role.equals("ALUNO") ? service.resgatesAluno(user) : List.of();
+                : role.equals("ALUNO") ? service.resgatesAluno(user)
+                : role.equals("ADMIN") ? ciclo.listarAdministracao() : List.of();
     }
 
     @PostMapping("/cupons/utilizar")
     public void utilizar(@RequestBody Cupom c, HttpSession s) {
-        service.utilizarCupom(id(s, "EMPRESA"), c.codigo());
+        ciclo.confirmar(id(s, "EMPRESA"), c.codigo());
+    }
+    @PostMapping("/resgates/{id}/cancelar")
+    public void cancelar(@PathVariable long id, HttpSession sessao) {
+        String perfil = (String) sessao.getAttribute("role");
+        long ator = "ADMIN".equals(perfil) ? 0L : id(sessao, "ALUNO");
+        ciclo.cancelar(id, ator, "ADMIN".equals(perfil));
     }
 }

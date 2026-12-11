@@ -14,7 +14,10 @@ public class MeritoService {
     private final JdbcTemplate db;
     private final NotificacaoService mail;
 
-    public MeritoService(JdbcTemplate db, NotificacaoService mail) {
+    private final ConfiguracaoSistemaService configuracao;
+
+    public MeritoService(JdbcTemplate db, NotificacaoService mail, ConfiguracaoSistemaService configuracao) {
+        this.configuracao = configuracao;
         this.db = db;
         this.mail = mail;
     }
@@ -110,42 +113,34 @@ public class MeritoService {
     }
 
     @Transactional
-    public String resgatar(long aluno, long vantagem) {
+    public long resgatar(long aluno, long vantagem) {
         if (!exists("aluno", aluno))
             throw error("Aluno não encontrado");
         var v = db.queryForList(
-                "SELECT v.id,v.custo,v.titulo,v.quantidade_disponivel,e.email FROM vantagem v JOIN empresa_parceira e ON e.id_usuario=v.id_empresa WHERE v.id=? AND v.ativa=TRUE",
+                "SELECT v.id,v.custo,v.titulo,v.quantidade_disponivel,e.email FROM vantagem v JOIN empresa_parceira e ON e.id_usuario=v.id_empresa WHERE v.id=? AND v.ativa=TRUE FOR UPDATE",
                 vantagem);
         if (v.isEmpty())
             throw error("Vantagem indisponível");
-        // Reserva atômica da unidade para impedir resgates além do estoque.
-        if (db.update("UPDATE vantagem SET quantidade_disponivel=quantidade_disponivel-1 WHERE id=? AND ativa=TRUE AND quantidade_disponivel>0", vantagem)==0) {
-            Integer remaining=(Integer) db.queryForObject("SELECT quantidade_disponivel FROM vantagem WHERE id=?", Integer.class, vantagem);
-            if(remaining != null) throw error("Vantagem esgotada");
+        Integer estoque = (Integer) v.get(0).get("quantidade_disponivel");
+        if (estoque != null) {
+            if (estoque <= 0) throw error("Vantagem esgotada");
+            db.update("UPDATE vantagem SET quantidade_disponivel=quantidade_disponivel-1 WHERE id=?", vantagem);
         }
         int custo = ((Number) v.get(0).get("custo")).intValue();
         if (saldo(aluno) < custo)
             throw error("Saldo insuficiente");
         movimentar(aluno, -custo);
-        String codigo = UUID.randomUUID().toString().toUpperCase(Locale.ROOT);
-        db.update("INSERT INTO resgate(id_aluno,id_vantagem,codigo,custo) VALUES(?,?,?,?)", aluno, vantagem, codigo,
-                custo);
-        db.update("INSERT INTO movimentacao_moedas(id_origem,tipo,quantidade,motivo) VALUES(?,'RESGATE',?,?)", aluno,
-                custo, "Resgate: " + v.get(0).get("titulo"));
-        String alunoEmail = db.queryForObject("SELECT email FROM aluno WHERE id_usuario=?", String.class, aluno);
-        String corpo = "Vantagem: " + v.get(0).get("titulo") + "\nCódigo: " + codigo + "\nMoedas utilizadas: " + custo;
-        mail.aposCommit(alunoEmail, "Cupom de resgate", corpo);
-        mail.aposCommit((String) v.get(0).get("email"), "Novo resgate para conferência", corpo);
-        return codigo;
-    }
-
-    @Transactional
-    public void utilizarCupom(long empresa, String codigo) {
-        int changed = db.update(
-                "UPDATE resgate r JOIN vantagem v ON v.id=r.id_vantagem SET r.utilizado_em=CURRENT_TIMESTAMP WHERE r.codigo=? AND v.id_empresa=? AND r.utilizado_em IS NULL",
-                codigo, empresa);
-        if (changed == 0)
-            throw error("Cupom inválido, já utilizado ou de outra empresa");
+        db.update("""
+                INSERT INTO resgate(id_aluno,id_vantagem,custo,validade_dias,estoque_reservado)
+                VALUES(?,?,?,?,?)
+                """, aluno, vantagem, custo, configuracao.vigente().validadeCupomDias(), estoque != null);
+        long id = db.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        db.update("INSERT INTO envio_resgate(id_resgate,destinatario) VALUES (?,'ALUNO')", id);
+        db.update("""
+                INSERT INTO movimentacao_moedas(id_origem,tipo,quantidade,motivo)
+                VALUES(?,'RESGATE',?,?)
+                """, aluno, custo, "Resgate: " + v.get(0).get("titulo"));
+        return id;
     }
 
     public List<Map<String, Object>> extrato(long user) {
@@ -170,13 +165,19 @@ public class MeritoService {
 
     public List<Map<String, Object>> resgatesEmpresa(long id) {
         return db.queryForList(
-                "SELECT r.codigo,r.custo,r.criado_em,r.utilizado_em,v.titulo,a.nome AS aluno FROM resgate r JOIN vantagem v ON v.id=r.id_vantagem JOIN aluno a ON a.id_usuario=r.id_aluno WHERE v.id_empresa=? ORDER BY r.id DESC",
+                "SELECT r.id,r.codigo,r.custo,r.criado_em,r.utilizado_em,r.estado,r.vence_em,v.titulo,a.nome AS aluno FROM resgate r JOIN vantagem v ON v.id=r.id_vantagem JOIN aluno a ON a.id_usuario=r.id_aluno WHERE v.id_empresa=? ORDER BY r.id DESC",
                 id);
     }
 
     public List<Map<String, Object>> resgatesAluno(long id) {
         return db.queryForList(
-                "SELECT r.codigo,r.custo,r.criado_em,r.utilizado_em,v.titulo FROM resgate r JOIN vantagem v ON v.id=r.id_vantagem WHERE r.id_aluno=? ORDER BY r.id DESC",
+                """
+                SELECT r.id,r.codigo,r.custo,r.criado_em,r.utilizado_em,r.estado,r.vence_em,v.titulo,
+                    COALESCE(r.vence_em < CURRENT_DATE, 0) AS prazo_encerrado,
+                    EXISTS(SELECT 1 FROM envio_resgate t WHERE t.id_resgate=r.id
+                        AND t.destinatario='ALUNO' AND t.tentativas>=5 AND t.concluido=FALSE) AS falha_envio
+                FROM resgate r JOIN vantagem v ON v.id=r.id_vantagem WHERE r.id_aluno=? ORDER BY r.id DESC
+                """,
                 id);
     }
 
@@ -184,17 +185,17 @@ public class MeritoService {
     @Transactional
     public void creditarSemestreAtual() {
         LocalDate now = LocalDate.now();
-        String periodo = now.getYear() + "-" + (now.getMonthValue() <= 6 ? "1" : "2");
+        String periodo = ConfiguracaoSistemaService.periodo(now);
+        int moedas = configuracao.moedasPara(periodo);
         for (var prof : db.queryForList("SELECT id_usuario FROM professor")) {
             long id = ((Number) prof.get("id_usuario")).longValue();
             int inserted = db.update(
-                    "INSERT IGNORE INTO recarga_semestre(id_professor,periodo,quantidade) VALUES(?,?,1000)", id,
-                    periodo);
+                    "INSERT IGNORE INTO recarga_semestre(id_professor,periodo,quantidade) VALUES(?,?,?)", id, periodo, moedas);
             if (inserted == 1) {
-                db.update("UPDATE conta_moedas SET saldo=saldo+1000 WHERE id_usuario=?", id);
+                db.update("UPDATE conta_moedas SET saldo=saldo+? WHERE id_usuario=?", moedas, id);
                 db.update(
-                        "INSERT INTO movimentacao_moedas(id_destino,tipo,quantidade,motivo) VALUES(?,'RECARGA',1000,?)",
-                        id, "Recarga semestral " + periodo);
+                        "INSERT INTO movimentacao_moedas(id_destino,tipo,quantidade,motivo) VALUES(?,'RECARGA',?,?)",
+                        id, moedas, "Recarga semestral " + periodo);
             }
         }
     }

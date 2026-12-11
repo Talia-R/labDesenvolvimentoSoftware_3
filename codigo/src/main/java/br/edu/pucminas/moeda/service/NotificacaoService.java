@@ -19,6 +19,16 @@ public class NotificacaoService {
         this.sender = sender;
     }
 
+    public void enviarCupom(String destinatario, String assunto, String corpo) {
+        if (!enabled) throw new IllegalStateException("Envio de e-mail desabilitado");
+        SimpleMailMessage mensagem = new SimpleMailMessage();
+        mensagem.setFrom(from);
+        mensagem.setTo(destinatario);
+        mensagem.setSubject(assunto);
+        mensagem.setText(corpo);
+        sender.send(mensagem);
+    }
+
     public void aposCommit(String destinatario, String assunto, String corpo) {
         if (!enabled)
             return;

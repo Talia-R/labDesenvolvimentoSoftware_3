@@ -162,10 +162,13 @@
         <table>
           <thead>
             <tr>
+              <th>Data do resgate</th>
               <th>Vantagem</th>
               <th>Código</th>
               <th>Moedas</th>
+              <th>Vencimento</th>
               <th>Situação</th>
+              <th>Ações</th>
             </tr>
           </thead>
           <tbody id="resgates-lista"></tbody>
@@ -179,7 +182,7 @@
           &nbsp;
           Alunos</button><button id="tab-empresas" class="tab" aria-selected="false">▤ &nbsp; Empresas
           parceiras</button><button id="tab-professores" class="tab" aria-selected="false">♧ &nbsp; Professores</button>
-      </nav><small class="sidebar-footer">Moeda Estudantil</small>
+      <button id="tab-configuracoes" class="tab" aria-selected="false">Configurações</button></nav><small class="sidebar-footer">Moeda Estudantil</small>
     </aside>
     <main class="container">
       <section class="intro"><span class="eyebrow">GERENCIAMENTO ACADÊMICO /
@@ -191,6 +194,43 @@
             sistema</small></div>
         <div class="metric"><span>EMPRESAS PARCEIRAS</span><strong id="empresas-count">—</strong><small>Parceiras
             registradas</small>
+        </div>
+      </section>
+      <section id="panel-configuracoes" class="panel" hidden>
+        <div class="section-head">
+          <h2>Configurações do sistema</h2>
+        </div>
+        <form id="configuracao-form">
+          <div class="fields">
+            <div class="field">
+              <label for="config-moedas">Moedas por professor no próximo semestre</label>
+              <input id="config-moedas" name="moedasSemestre" type="number" min="1" max="2147483647" required>
+            </div>
+            <div class="field">
+              <label for="config-validade">Validade dos novos cupons (dias)</label>
+              <input id="config-validade" name="validadeCupomDias" type="number" min="1" max="2147483647" required>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button class="primary">Salvar configurações</button>
+          </div>
+        </form>
+        <div class="section-head resgates-admin-head">
+          <h2 id="resgates-admin-titulo">Resgates</h2>
+        </div>
+        <div class="table-wrap" role="region" aria-labelledby="resgates-admin-titulo" tabindex="0">
+          <table aria-labelledby="resgates-admin-titulo">
+            <thead>
+              <tr>
+                <th scope="col">ID</th>
+                <th scope="col">Aluno</th>
+                <th scope="col">Vantagem</th>
+                <th scope="col">Status</th>
+                <th scope="col">Ações</th>
+              </tr>
+            </thead>
+            <tbody id="resgates-admin"></tbody>
+          </table>
         </div>
       </section>
       <section id="panel-alunos" class="panel">
@@ -374,7 +414,7 @@
     </div>
   </dialog>
   <div id="toast-root" class="toast-root" aria-live="polite"></div>
-  <script type="module" src="/js/main.js"></script>
+  <script type="module" src="/js/main.js?v=4"></script>
 </body>
 
 </html>

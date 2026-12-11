@@ -1,6 +1,7 @@
 package br.edu.pucminas.moeda.controller;
 
 import java.util.List;
+import br.edu.pucminas.moeda.service.ConfiguracaoSistemaService;
 import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -17,7 +18,10 @@ public class ProfessorAdminController {
   private final JdbcTemplate jdbc;
   private final PasswordEncoder encoder;
 
-  public ProfessorAdminController(JdbcTemplate jdbc, PasswordEncoder encoder) {
+  private final ConfiguracaoSistemaService configuracao;
+
+  public ProfessorAdminController(JdbcTemplate jdbc, PasswordEncoder encoder, ConfiguracaoSistemaService configuracao) {
+    this.configuracao = configuracao;
     this.jdbc = jdbc;
     this.encoder = encoder;
   }
@@ -45,11 +49,11 @@ public class ProfessorAdminController {
     long id = key.getKey().longValue();
     jdbc.update("INSERT INTO professor(id_usuario,id_instituicao,nome,cpf,departamento) VALUES(?,?,?,?,?)", id,
         p.instituicaoId(), p.nome(), p.cpf(), p.departamento());
-    jdbc.update("INSERT INTO conta_moedas(id_usuario,saldo) VALUES(?,1000)", id);
-    String periodo = java.time.Year.now().getValue() + "-"
-        + (java.time.LocalDate.now().getMonthValue() <= 6 ? "1" : "2");
-    jdbc.update("INSERT INTO recarga_semestre(id_professor,periodo,quantidade) VALUES(?,?,1000)", id, periodo);
-    jdbc.update("INSERT INTO movimentacao_moedas(id_destino,tipo,quantidade,motivo) VALUES(?,'RECARGA',1000,?)", id,
+    String periodo = ConfiguracaoSistemaService.periodo(java.time.LocalDate.now());
+    int moedas = configuracao.moedasPara(periodo);
+    jdbc.update("INSERT INTO conta_moedas(id_usuario,saldo) VALUES(?,?)", id, moedas);
+    jdbc.update("INSERT INTO recarga_semestre(id_professor,periodo,quantidade) VALUES(?,?,?)", id, periodo, moedas);
+    jdbc.update("INSERT INTO movimentacao_moedas(id_destino,tipo,quantidade,motivo) VALUES(?,'RECARGA',?,?)", id, moedas,
         "Crédito inicial " + periodo);
   }
 

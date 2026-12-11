@@ -901,6 +901,72 @@ body {
   font-size: 17px
 }
 
+#panel-configuracoes {
+  --configuracoes-recuo: 24px;
+}
+
+#panel-configuracoes .fields {
+  max-height: none;
+}
+
+#panel-configuracoes .fields,
+#panel-configuracoes .modal-actions {
+  padding-inline: var(--configuracoes-recuo);
+}
+
+.resgates-admin-head {
+  border-top: 1px solid var(--border);
+}
+
+.resgate-status {
+  --status-cor: var(--muted);
+  display: inline-block;
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, var(--status-cor) 35%, var(--border));
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--status-cor) 10%, var(--surface));
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.resgate-status[data-estado="AGUARDANDO_UTILIZACAO"] {
+  --status-cor: var(--main-color);
+  padding: 2px 6px;
+  inline-size: min-content;
+  text-align: center;
+  white-space: normal;
+}
+
+.resgate-status[data-estado="CONFIRMADO"] {
+  --status-cor: var(--success);
+}
+
+.resgate-status[data-estado="CANCELADO"] {
+  --status-cor: var(--error);
+}
+
+.resgate-status[data-estado="EXPIRADO"] {
+  border-style: dashed;
+}
+
+.resgate-aviso {
+  display: block;
+  margin-top: 4px;
+  color: var(--error);
+}
+
+.resgate-codigo {
+  font-family: ui-monospace, Consolas, monospace;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  #panel-configuracoes {
+    --configuracoes-recuo: 18px;
+  }
+}
+
 .filters {
   align-items: center
 }
